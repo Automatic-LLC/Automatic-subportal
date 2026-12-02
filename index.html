@@ -112,6 +112,8 @@
             You can still submit a bid below.
           </div>
 
+          <p id="prior-bid-note" class="banner-warn" hidden></p>
+
           <div id="dropzone" class="dropzone" tabindex="0">
             <p class="dz-big">Drop your bid PDF here</p>
             <p class="dz-or">or</p>
@@ -144,6 +146,13 @@
               <p class="field-hint">Numbers only — e.g. 125000. Commas and
                 cents are added for you.</p>
             </label>
+          </div>
+          <div class="field" id="addons-field">
+            <span>Add-ons <em>(optional)</em></span>
+            <p class="field-hint">Extra items priced separately from your bid.
+              The contractor decides whether to include them.</p>
+            <div id="addon-list" class="addon-list"></div>
+            <button type="button" id="addon-add" class="btn btn-outline">+ Add an add-on</button>
           </div>
           <label class="field">
             <span>Note to the contractor <em>(optional)</em></span>

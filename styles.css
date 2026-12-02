@@ -385,3 +385,18 @@ html, body {
   padding: 8px 10px;
 }
 .division-amount:disabled { background: #f3f2ee; }
+
+/* ------------------------- add-ons on a bid ------------------------- */
+.addon-list { display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
+.addon-row {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px;
+}
+.addon-row input[type=text], .addon-row select {
+  font: inherit; border: 1px solid var(--border); border-radius: 8px;
+  padding: 8px 10px; min-width: 0; background: var(--card);
+}
+.addon-desc { flex: 1 1 220px; }
+.addon-amount { flex: 0 1 140px; width: auto !important; }
+.addon-div { flex: 1 1 140px; max-width: 100%; }
+.addon-del { flex: 0 0 auto; padding: 6px 10px; }
