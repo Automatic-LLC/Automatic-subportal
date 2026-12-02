@@ -856,7 +856,7 @@
     return new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString("en-US",
       { month: "short", day: "numeric", year: "numeric" });
   }
-  function bidWhen(b) { return usDate(b && (b.bid_date || b.submitted_at)); }
+  function bidWhen(b) { return usDate(b && (b.submitted_at || b.bid_date)); }  // the day it was SENT
   function renderPriorBid() {
     var box = $("prior-bid-note");
     if (!box) return;
