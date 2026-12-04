@@ -261,6 +261,8 @@
       project = data || {};
       renderHeader();
       renderBidDivisions();
+      myBids = Array.isArray(project.my_bids) ? project.my_bids.slice() : [];
+      renderPriorBid();
       // v1.22.5 round 7 — an open takeoff request opens the page on Submit
       // Bid, where the banner says what to send.
       if (renderTakeoff()) showTab("bid");
@@ -846,6 +848,106 @@
     });
   }
 
+  // ---- earlier bids from this invite (sub_get_project.my_bids) ----
+  var myBids = [];
+  function usDate(iso) {
+    var m = String(iso || "").match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (!m) return "";
+    return new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString("en-US",
+      { month: "short", day: "numeric", year: "numeric" });
+  }
+  function bidWhen(b) { return usDate(b && (b.submitted_at || b.bid_date)); }  // the day it was SENT
+  function renderPriorBid() {
+    var box = $("prior-bid-note");
+    if (!box) return;
+    if (!myBids.length) { box.hidden = true; box.textContent = ""; return; }
+    var b = myBids[0] || {};
+    var t = "You sent a bid on " + (bidWhen(b) || "an earlier date") +
+      (b.filename ? " (" + b.filename + ")" : "") +
+      ". Sending a new bid replaces your earlier one for the same trade.";
+    if (myBids.length > 1) t += " \u00b7 " + myBids.length + " bids sent so far";
+    box.textContent = t;
+    box.hidden = false;
+  }
+
+  // ---- add-ons: priced separately, the contractor decides ----
+  var ADDON_MAX = 20;
+  function tickedCodes() {
+    var out = [];
+    document.querySelectorAll("#bid-divisions .division-row input[type=checkbox]")
+      .forEach(function (b) { if (b.checked) out.push(b.getAttribute("data-code")); });
+    return out;
+  }
+  function refreshAddonDivisions() {
+    var codes = tickedCodes();
+    document.querySelectorAll("#addon-list .addon-row").forEach(function (row) {
+      var sel = row.querySelector(".addon-div");
+      var prev = sel.value;
+      sel.innerHTML = "";
+      codes.forEach(function (code) {
+        var o = document.createElement("option");
+        o.value = code;
+        o.textContent = divisionChip(code);
+        sel.appendChild(o);
+      });
+      if (codes.indexOf(prev) >= 0) sel.value = prev;
+      sel.hidden = codes.length < 2;
+    });
+  }
+  function refreshAddonButton() {
+    var n = document.querySelectorAll("#addon-list .addon-row").length;
+    $("addon-add").hidden = n >= ADDON_MAX;
+  }
+  function addAddonRow() {
+    if (document.querySelectorAll("#addon-list .addon-row").length >= ADDON_MAX) return;
+    var row = document.createElement("div");
+    row.className = "addon-row";
+    row.innerHTML =
+      '<input type="text" class="addon-desc" maxlength="120" ' +
+      'placeholder="What is it? e.g. Extra coat of paint" aria-label="Add-on description">' +
+      '<input type="text" inputmode="decimal" class="addon-amount" maxlength="20" ' +
+      'placeholder="e.g. 2500" aria-label="Add-on amount">' +
+      '<select class="addon-div" aria-label="Which trade" hidden></select>' +
+      '<button type="button" class="btn btn-outline addon-del" aria-label="Remove add-on">\u2715</button>';
+    attachMoney(row.querySelector(".addon-amount"));
+    row.querySelector(".addon-del").addEventListener("click", function () {
+      row.remove();
+      refreshAddonButton();
+    });
+    $("addon-list").appendChild(row);
+    refreshAddonDivisions();
+    refreshAddonButton();
+  }
+  $("addon-add").addEventListener("click", addAddonRow);
+  document.addEventListener("change", function (ev) {
+    if (ev.target && ev.target.matches && ev.target.matches("#bid-divisions input[type=checkbox]")) {
+      refreshAddonDivisions();
+    }
+  });
+
+  // -> {items: [...], problem: ""}
+  function collectAddons() {
+    var items = [], problem = "";
+    var rows = document.querySelectorAll("#addon-list .addon-row");
+    var codes = tickedCodes();
+    for (var i = 0; i < rows.length; i++) {
+      var desc = rows[i].querySelector(".addon-desc").value.trim();
+      var amtBox = rows[i].querySelector(".addon-amount");
+      var amt = finishMoney(amtBox);
+      if (!desc && !amtBox.value.trim()) continue;
+      if (!desc) { problem = "Add-on " + (i + 1) + ": say what it is."; break; }
+      if (!isMoney(amt)) {
+        problem = "Add-on \u201c" + desc.slice(0, 40) +
+          "\u201d needs an amount as a number \u2014 e.g. 2500.";
+        break;
+      }
+      var sel = rows[i].querySelector(".addon-div");
+      var div = codes.length > 1 ? sel.value : (codes[0] || "");
+      items.push({ description: desc.slice(0, 120), amount: amt, division: div });
+    }
+    return { items: items, problem: problem };
+  }
+
   function collectBidAnswers() {
     // -> {divisions: [...], amounts: {...}, amount_text: "..."} for the RPC.
     var out = { divisions: [], amounts: {}, amount_text: "",
@@ -966,6 +1068,18 @@
       $("submit-error").hidden = false;
       return;
     }
+    var addonCheck = collectAddons();
+    if (addonCheck.problem) {
+      $("submit-error").textContent = addonCheck.problem;
+      $("submit-error").hidden = false;
+      return;
+    }
+    if (myBids.length &&
+        !window.confirm("This replaces the bid you sent on " +
+          (bidWhen(myBids[0]) || "an earlier date") + ". Send the new bid?")) {
+      return;
+    }
+    var addons = addonCheck.items;
     showBidView("bid-sending-view");
     $("sending-status").textContent = "Sending your bid…";
     var storage = null;
@@ -979,7 +1093,7 @@
     }).then(function () {
       $("sending-status").textContent = "Recording your bid…";
       var answers = collectBidAnswers();
-      return rpc("sub_submit_bid", {
+      var params = {
         p_token: token,
         p_storage_path: storage.path,
         p_filename: chosenFile.name,
@@ -988,8 +1102,19 @@
         p_divisions: answers.divisions,
         p_amounts: answers.amounts,
         p_bid_date: answers.bid_date
+      };
+      // Older backends do not know p_addons — send it only when used.
+      if (addons.length) params.p_addons = addons;
+      return rpc("sub_submit_bid", params).then(function (r) {
+        myBids.unshift({ filename: chosenFile.name,
+          submitted_at: new Date().toISOString(),
+          bid_date: answers.bid_date, divisions: answers.divisions });
+        return r;
       });
     }).then(function () {
+      $("addon-list").innerHTML = "";
+      refreshAddonButton();
+      renderPriorBid();
       showBidView("bid-success-view");
     }).catch(function (e) {
       showBidView("bid-form-view");
